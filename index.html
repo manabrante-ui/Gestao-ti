@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <title>TI Manager Pro - Gestão & Exportação</title>
+    <style>
+        :root { --primary: #2563eb; --success: #16a34a; --danger: #dc2626; --warning: #f59e0b; --dark: #1e293b; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f1f5f9; padding: 20px; color: var(--dark); }
+        .container { max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        h2 { text-align: center; color: var(--primary); margin-bottom: 20px; }
+        
+        /* Formulário */
+        .grid-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        input, textarea { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; outline: none; }
+        textarea { grid-column: span 2; height: 80px; }
+        
+        .actions { display: flex; gap: 10px; margin-bottom: 20px; }
+        .btn { border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: 600; flex: 1; color: white; transition: 0.3s; }
+        .btn-add { background-color: var(--primary); }
+        .btn-export { background-color: var(--dark); }
+        .btn:hover { opacity: 0.9; }
+
+        /* Pesquisa */
+        .search-box input { background-color: #f8fafc; border-radius: 25px; padding-left: 15px; border: 2px solid #e2e8f0; margin-bottom: 20px; }
+
+        /* Cards */
+        .os-card { background: white; border: 1px solid #e2e8f0; padding: 15px; margin-top: 10px; border-radius: 10px; border-left: 8px solid var(--warning); }
+        .os-card.concluido { border-left-color: var(--success); background-color: #f0fdf4; }
+        .tecnico-tag { background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+        
+        .btn-group { display: flex; gap: 8px; margin-top: 10px; }
+        .btn-sm { padding: 6px 10px; border-radius: 5px; border: none; cursor: pointer; font-size: 12px; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>TI Manager - Controle de OS</h2>
+    
+    <div class="grid-form">
+        <input type="text" id="cliente" placeholder="Nome do Cliente">
+        <input type="text" id="tecnico" placeholder="Técnico Responsável">
+        <input type="text" id="equipamento" placeholder="Equipamento" style="grid-column: span 2;">
+        <textarea id="problema" placeholder="Descrição do Problema"></textarea>
+    </div>
+    
+    <div class="actions">
+        <button class="btn btn-add" onclick="adicionarOS()">+ Criar OS</button>
+        <button class="btn btn-export" onclick="exportarParaCSV()">📥 Exportar Excel (CSV)</button>
+    </div>
+
+    <input type="text" id="pesquisa" onkeyup="filtrarOS()" placeholder="🔍 Pesquisar por cliente ou equipamento...">
+
+    <div id="listaOS"></div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', carregarOS);
+
+    function adicionarOS() {
+        const cliente = document.getElementById('cliente').value;
+        const tecnico = document.getElementById('tecnico').value || "Não Atribuído";
+        const equipamento = document.getElementById('equipamento').value;
+        const problema = document.getElementById('problema').value;
+
+        if (!cliente || !equipamento) return alert("Preencha os campos obrigatórios!");
+
+        const novaOS = { id: Date.now(), cliente, tecnico, equipamento, problema, concluido: false };
+        salvarNoStorage(novaOS);
+        renderizarOS(novaOS);
+        
+        ['cliente', 'tecnico', 'equipamento', 'problema'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    function renderizarOS(os) {
+        const lista = document.getElementById('listaOS');
+        const div = document.createElement('div');
+        div.className = `os-card ${os.concluido ? 'concluido' : ''}`;
+        div.id = os.id;
+        div.innerHTML = `
+            <div style="display:flex; justify-content:space-between">
+                <strong>${os.cliente}</strong>
+                <span class="tecnico-tag">👤 ${os.tecnico}</span>
+            </div>
+            <small>${os.equipamento}</small>
+            <p style="font-size:14px; margin: 8px 0;">${os.problema}</p>
+            <div class="btn-group">
+                <button class="btn-sm" style="background:var(--success)" onclick="alternarStatus(${os.id})">${os.concluido ? 'Reabrir' : 'Concluir'}</button>
+                <button class="btn-sm" style="background:var(--danger)" onclick="removerOS(${os.id})">Eliminar</button>
+            </div>
+        `;
+        lista.prepend(div);
+    }
+
+    function filtrarOS() {
+        const termo = document.getElementById('pesquisa').value.toLowerCase();
+        const cards = document.getElementsByClassName('os-card');
+        Array.from(cards).forEach(card => {
+            card.style.display = card.innerText.toLowerCase().includes(termo) ? "block" : "none";
+        });
+    }
+
+    // --- FUNÇÃO DE EXPORTAÇÃO ---
+    function exportarParaCSV() {
+        const lista = JSON.parse(localStorage.getItem('ti_orders')) || [];
+        if (lista.length === 0) return alert("Não há dados para exportar!");
+
+        // Cabeçalho do CSV
+        let csvContent = "data:text/csv;charset=utf-8,ID;Cliente;Tecnico;Equipamento;Status\n";
+
+        // Adicionar linhas
+        lista.forEach(os => {
+            const status = os.concluido ? "Concluido" : "Pendente";
+            csvContent += `${os.id};${os.cliente};${os.tecnico};${os.equipamento};${status}\n`;
+        });
+
+        // Criar link invisível para download
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "relatorio_ti.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // --- STORAGE ---
+    function salvarNoStorage(os) {
+        let lista = JSON.parse(localStorage.getItem('ti_orders')) || [];
+        lista.push(os);
+        localStorage.setItem('ti_orders', JSON.stringify(lista));
+    }
+
+    function carregarOS() {
+        let lista = JSON.parse(localStorage.getItem('ti_orders')) || [];
+        lista.forEach(os => renderizarOS(os));
+    }
+
+    function alternarStatus(id) {
+        let lista = JSON.parse(localStorage.getItem('ti_orders'));
+        const idx = lista.findIndex(o => o.id === id);
+        lista[idx].concluido = !lista[idx].concluido;
+        localStorage.setItem('ti_orders', JSON.stringify(lista));
+        location.reload();
+    }
+
+    function removerOS(id) {
+        if(confirm("Apagar registo?")) {
+            let lista = JSON.parse(localStorage.getItem('ti_orders'));
+            localStorage.setItem('ti_orders', JSON.stringify(lista.filter(o => o.id !== id)));
+            document.getElementById(id).remove();
+        }
+    }
+</script>
+
+</body>
+</html>
